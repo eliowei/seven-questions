@@ -36,15 +36,18 @@ Copy the `seven-questions/` folder (it contains `SKILL.md`) into the skills dire
 | Tool | macOS / Linux | Windows |
 |---|---|---|
 | Claude Code | `~/.claude/skills/` | `C:\Users\<your-username>\.claude\skills\` |
-| Codex | `~/.codex/skills/` | `C:\Users\<your-username>\.codex\skills\` |
+| Codex | `~/.agents/skills/` | `C:\Users\<your-username>\.agents\skills\` |
 
-The result should be `<skills directory>/seven-questions/SKILL.md`. Start a new session afterwards so it gets loaded.
+The result should be `<skills directory>/seven-questions/SKILL.md`. Codex detects newly added skills (restart it if one does not show up); for Claude Code, start a new session.
 
-`SKILL.md` only uses the `name` and `description` fields, which both tools share. I have not verified how Codex invokes it (for example whether `/seven-questions` works); asking "explain X with the seven questions" should do.
+`SKILL.md` only uses the `name` and `description` fields, which both tools share.
+
+Per the official docs ([Build skills](https://developers.openai.com/codex/skills)), Codex loads user skills from `$HOME/.agents/skills`. On my machine (Codex CLI 0.179.0) I also confirmed that `~/.codex/skills/` is loaded, but the docs do not list that location.
 
 ## Use
 
-- Type `/seven-questions` followed by the topic.
+- Claude Code: type `/seven-questions` followed by the topic.
+- Codex: type `$seven-questions` followed by the topic, or run `/skills` and pick it from the list. Since Codex CLI 0.176.0 the initial skill list contains only names and locations by default, not descriptions, so invoke it explicitly with `$seven-questions` instead of relying on the description to trigger it.
 - Or ask directly: "Explain CORS preflight with the seven questions."
 
 Not meant for: plain status reports (build passed, commit messages), quick one-command answers, or when you ask for a short answer.

@@ -34,15 +34,18 @@
 | 工具 | macOS / Linux | Windows |
 |---|---|---|
 | Claude Code | `~/.claude/skills/` | `C:\Users\<你的使用者名稱>\.claude\skills\` |
-| Codex | `~/.codex/skills/` | `C:\Users\<你的使用者名稱>\.codex\skills\` |
+| Codex | `~/.agents/skills/` | `C:\Users\<你的使用者名稱>\.agents\skills\` |
 
-複製後應該是 `<skills 目錄>/seven-questions/SKILL.md`。裝完後重開一個對話才會載入。
+複製後應該是 `<skills 目錄>/seven-questions/SKILL.md`。Codex 偵測得到新增的 skill，沒出現的話重開 Codex；Claude Code 則重開一個對話。
 
-`SKILL.md` 只用到 `name` 與 `description` 兩個欄位，兩個工具的格式相同。Codex 的呼叫方式（是否支援 `/seven-questions`）我沒有逐一驗證，可以直接說「用七問解釋 X」。
+`SKILL.md` 只用到 `name` 與 `description` 兩個欄位，兩個工具的格式相同。
+
+Codex 的 skills 位置依官方文件（[Build skills](https://developers.openai.com/codex/skills)）是 `$HOME/.agents/skills`。我在自己的機器（Codex CLI 0.179.0）上實測，`~/.codex/skills/` 也會被載入，但文件沒有列出這個位置。
 
 ## 使用
 
-- 輸入 `/seven-questions`，再接你想了解的主題。
+- Claude Code：輸入 `/seven-questions`，再接你想了解的主題。
+- Codex：輸入 `$seven-questions` 加上主題；也可以執行 `/skills` 從清單選。Codex CLI 0.176.0 起，初始的 skill 清單預設只含名稱與位置、不含描述，所以建議明確用 `$seven-questions` 呼叫，不要期待它只靠描述自動觸發。
 - 或直接說：「用七問解釋 CORS 預檢請求」「幫我用七問講 CSP」。
 
 不適合用在：純操作結果的回報（建置成功、commit 訊息）、只要單一指令的快速問答、你明確要求簡短回答時。
