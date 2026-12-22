@@ -1,67 +1,76 @@
 # 範例：用七問解釋 CORS 預檢請求（preflight）
 
-> 這份範例是為了展示格式而寫，內容來自一般知識，**沒有逐項對照官方文件查證**。實際使用前請對照 MDN 等官方資料。
+> 查閱日期：2026-12-22。主要依據兩份 MDN 文件：
+> - [Cross-Origin Resource Sharing (CORS)](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS)
+> - [Access-Control-Max-Age](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Access-Control-Max-Age)（MDN 標示最後修改 2025-11-21）
+>
+> 能對應到 MDN 的地方有標註；MDN 沒寫、或我沒有逐字對上的，標「未查證」。這份範例沒有實測任何伺服器。
 
 ## What：它是什麼？
 
-**CORS（跨來源資源共用）** 是瀏覽器的機制：網頁想讀取另一個來源（協定、網域、埠任一不同）的回應時，由對方伺服器用 HTTP 標頭聲明「允許誰讀」。
+**CORS（跨來源資源共用）** 是以 HTTP 標頭為基礎的機制：伺服器用標頭聲明，允許哪些其他來源（網域、協定或埠不同）的網頁，讓瀏覽器放行對它的資源讀取。（MDN）
 
-**預檢請求（preflight）** 是瀏覽器在送出某些跨來源請求之前，先自動發的一個 `OPTIONS` 請求，用來問伺服器「接下來這個請求你接不接受」。
+**預檢請求（preflight）** 是瀏覽器在送出某些跨來源請求之前，先自動對伺服器發的一個 `OPTIONS` 請求，確認伺服器接受之後要用的方法與標頭，再送出真正的請求。（MDN）
 
 ## Why：為什麼需要它？
 
-瀏覽器預設的同源政策，會禁止網頁讀取其他來源的回應，避免惡意網站用你的登入狀態讀取你在其他網站的資料。但前後端分離很常見（前端在 `app.example.com`，API 在 `api.example.com`），所以需要一個讓伺服器**主動開放**的方式。
-
-預檢要解決的是另一個問題：有些請求（`PUT`、`DELETE`、帶 `Authorization` 標頭、`Content-Type: application/json`）在 CORS 出現之前，網頁本來就不可能跨來源送出。老舊的伺服器沒有預期過會收到這種請求，所以瀏覽器先問過再送。
+- 瀏覽器預設遵循同源政策：網頁用 `fetch()` 或 `XMLHttpRequest` 只能請求自己的來源，除非對方回應帶有正確的 CORS 標頭。（MDN）
+- 前後端分離很常見（前端 `app.example.com`、API `api.example.com`），所以需要讓伺服器**主動開放**的方式。
+- 為什麼有些請求要預檢、有些不用：MDN 的說明是，HTML 表單（早於跨站 `fetch()`）本來就能向任何來源送出某些請求，所以伺服器作者本來就必須防範 CSRF；這類「長得像表單送出」的請求不需預檢。會對伺服器資料造成副作用的其他請求（`GET` 以外的方法，或帶特定 MIME 類型的 `POST`），規格要求瀏覽器先預檢，等伺服器「同意」才送出。（MDN）
 
 ## How：它如何運作？
 
-1. 網頁用 `fetch` 對另一個來源送出 `DELETE`，並帶 `Authorization` 標頭。
-2. 瀏覽器判斷這不是「簡單請求」，先自動送 `OPTIONS`，帶上：
-   - `Origin`：請求來自哪個來源
-   - `Access-Control-Request-Method: DELETE`
-   - `Access-Control-Request-Headers: authorization`
-3. 伺服器回應：
-   - `Access-Control-Allow-Origin`：允許的來源
-   - `Access-Control-Allow-Methods`：允許的方法
-   - `Access-Control-Allow-Headers`：允許的標頭
-   - 可選的 `Access-Control-Max-Age`：這個答覆可以快取多久
-4. 瀏覽器比對，全部允許才送出真正的 `DELETE`；任何一項不符，**真正的請求根本不會送出**，console 顯示 CORS 錯誤。
+MDN 的流程，用 `POST` 加自訂標頭 `X-PINGOTHER` 為例：
 
-出事的環節在第 3、4 步：伺服器的 `OPTIONS` 回應少了某個標頭，是最常見的「明明 API 正常卻被擋」的原因。
+1. 網頁送出的請求不符合「簡單請求」條件，所以被預檢。
+2. 瀏覽器先送 `OPTIONS`，並帶：
+   - `Origin`
+   - `Access-Control-Request-Method`：實際請求會用的方法
+   - `Access-Control-Request-Headers`：實際請求會帶的自訂標頭
+3. 伺服器回應 `Access-Control-Allow-Origin`、`Access-Control-Allow-Methods`、`Access-Control-Allow-Headers`，以及可選的 `Access-Control-Max-Age`（這個答覆可快取多久）。
+4. 預檢通過後，才送出真正的請求。
+5. **預檢請求絕不帶憑證**（cookie、HTTP 認證）；若實際請求要帶憑證，預檢的**回應**必須有 `Access-Control-Allow-Credentials: true`。（MDN）
+
+「簡單請求」要同時滿足：方法是 `GET`、`HEAD`、`POST` 其中之一；手動設定的標頭只限安全清單（`Accept`、`Accept-Language`、`Content-Language`、`Content-Type`、單一範圍的 `Range`）；`Content-Type` 只能是 `application/x-www-form-urlencoded`、`multipart/form-data`、`text/plain`；以及其他條件（例如沒有對 `XMLHttpRequest.upload` 註冊監聽、沒有用 `ReadableStream`）。（MDN）
+
+預檢不通過時，真正的請求就不會送出，這一句 MDN 沒有逐字這樣寫；它的描述是預檢用來「判斷實際請求是否安全可送」。（未查證，屬推論）
 
 ## Without：沒有它會怎樣？
 
-- 沒有預檢：惡意網頁可以讓你的瀏覽器，直接對一個從沒設計過跨來源的舊伺服器送出 `DELETE`，請求在伺服器有機會拒絕之前就已經到了。預檢讓伺服器在請求送出前就能表態拒絕。
-- 完全沒有 CORS：前後端分離的網站幾乎做不成，只能靠代理或把 API 放同一個網域。
+- 沒有預檢機制：會有副作用的跨來源請求（例如 `DELETE`、帶 `Authorization` 的請求）會直接送到伺服器，伺服器沒有機會在請求送出前表態拒絕。預檢就是把「是否接受」的決定放在實際請求之前。（依 MDN 對預檢目的的說明推論）
+- 完全沒有 CORS：因為同源政策，前後端分離的網站只能靠同源部署或代理。（推論）
 
-要注意的限制：**簡單請求**（例如一般的 `GET`、表單 `POST`）不會預檢，會直接送出，只是瀏覽器不讓網頁讀回應。所以 CORS 不能取代 CSRF 防護。
+要注意：**簡單請求不會預檢**，會直接送出，伺服器仍然要自己防 CSRF；CORS 的 `Access-Control-Allow-Origin` 控制的是網頁能不能讀到回應，不是請求有沒有送到。（MDN）
 
 ## When：什麼情境該用？
 
-- 需要處理 CORS 的情境：前端與 API 在不同來源，例如 `localhost:3000` 呼叫 `localhost:8080`、或不同子網域。
-- 不需要：前端與 API 同一個來源；或透過同源的代理（例如框架的 dev proxy、反向代理）轉發請求，瀏覽器看到的就是同源。
-- 在伺服器設定時：只列出實際需要的來源與方法，不要為了省事全部放行。
+- 需要處理 CORS：前端與 API 來源不同，例如 `localhost:3000` 呼叫 `localhost:8080`，或不同子網域。
+- 不需要：前端與 API 同源；或用同源的代理轉發，瀏覽器看到的是同源請求。（推論，MDN 此頁沒有討論代理）
+- 伺服器端：只列出實際需要的來源、方法與標頭。若動態依請求來源回傳單一來源，MDN 建議同時加上 `Vary: Origin`。（MDN）
 
 ## Trade-off：有什麼代價與限制？
 
-- **多一次往返**：預檢是額外的請求，會增加延遲。可用 `Access-Control-Max-Age` 讓瀏覽器快取答覆，但瀏覽器對快取時間有自己的上限。
-- **設定錯誤的風險**：例如伺服器把請求的 `Origin` 原樣回傳並允許帶憑證，等於對所有網站開放，是常見的安全洞。
-- **只約束瀏覽器**：`curl`、後端程式不受 CORS 限制，所以它不是 API 的存取控制，驗證與授權仍然要在伺服器做。
+- **多一次往返。** 可用 `Access-Control-Max-Age` 讓瀏覽器快取預檢結果，預設只有 5 秒；瀏覽器各有上限：Firefox 24 小時、Chromium v76 起 2 小時（v76 之前 10 分鐘）。（MDN）
+- **預檢不能自動跟隨跨來源重新導向。** 部分瀏覽器遇到預檢後的重新導向會報錯；如果預檢是因為 `Authorization` 標頭而觸發，MDN 說沒有辦法繞過，只能改伺服器。（MDN）
+- **帶憑證時不能用萬用字元。** `Access-Control-Allow-Origin`、`Allow-Headers`、`Allow-Methods`、`Expose-Headers` 都必須列出明確的值，不能是 `*`。（MDN）
+- **CORS 只約束瀏覽器**，`curl` 或後端程式不受影響，所以它不是 API 的存取控制，驗證與授權仍要在伺服器做。（未查證，MDN 此頁沒有逐字這樣寫）
 - 替代方案：同源部署或反向代理，完全不經過 CORS，但要維護代理這一層。
 
 ## What if：改變條件會怎樣？
 
 | 如果…… | 結果 |
 |---|---|
-| `Access-Control-Allow-Origin` 設成 `*`，同時要求帶 cookie | 瀏覽器會拒絕，帶憑證的請求不能搭配萬用字元 |
-| 前端多加了一個自訂標頭，但伺服器的 `Allow-Headers` 沒列 | 預檢失敗，真正的請求不會送出 |
-| 把 `Content-Type` 從 `application/json` 改成 `text/plain` | 可能變成簡單請求而不預檢，但伺服器可能因此解析不到 JSON，也可能繞過你原本以預檢當作防線的假設 |
-| 改成同源代理轉發 | 瀏覽器不再看到跨來源，也就沒有預檢，但代理要自己處理轉發與驗證 |
-| 用 `curl` 直接呼叫同一個 API | CORS 完全不生效，請求照常送達 |
+| `Access-Control-Allow-Origin: *`，而請求帶了 cookie | 瀏覽器會封鎖對回應的存取，並在 devtools 報 CORS 錯誤；另外，這種回應的 `Set-Cookie` 也不會設定 cookie。（MDN） |
+| 要帶憑證，但 `Access-Control-Allow-Headers` 寫 `*` | 不允許，必須列出明確的標頭名稱。（MDN） |
+| 前端多加了自訂標頭，伺服器的 `Allow-Headers` 沒列 | 預檢的比對不通過，預期實際請求不會送出。（推論，見 How 最後一段） |
+| 把 `Content-Type` 從 `application/json` 改成 `text/plain`，且沒有其他自訂標頭，方法是 `POST` | 符合簡單請求的條件，不再預檢。若仍帶 `Authorization` 之類的自訂標頭，還是會預檢。（MDN） |
+| 預檢結果要快取更久，`Max-Age` 設 `86400` | 瀏覽器仍以自己的上限為準：Chromium 2 小時、Firefox 24 小時。（MDN） |
+| 預檢的回應被重新導向 | 部分瀏覽器會報錯。（MDN） |
+| 伺服器把請求的 `Origin` 原樣回傳並允許帶憑證 | 等於對所有來源開放帶憑證的讀取，是常見的設定錯誤。（未查證，MDN 此頁沒有逐字這樣寫） |
 
 ## 推論與待確認
 
-- **一般知識，未逐項查證**：本範例的標頭名稱與行為來自一般知識，沒有逐項對照 MDN 或規格。
-- **未實測**：沒有對任何實際伺服器重現上述情境。
-- **依環境而異**：預檢快取時間的上限、哪些請求算簡單請求，請以你使用的瀏覽器與官方文件為準。
+- **已對照 MDN**：CORS 的定義、簡單請求條件、預檢流程與標頭、預檢不帶憑證、萬用字元限制、`Access-Control-Max-Age` 的預設值與各瀏覽器上限。
+- **推論，MDN 沒有逐字寫**：預檢失敗就不送出實際請求、同源代理可避開 CORS、CORS 不約束 `curl`、「原樣回傳 Origin」的風險。
+- **沒有實測**：沒有對任何實際伺服器重現上述情境。
+- **會變動**：瀏覽器的快取上限與實作細節，以你使用的瀏覽器與當下的 MDN 為準。
